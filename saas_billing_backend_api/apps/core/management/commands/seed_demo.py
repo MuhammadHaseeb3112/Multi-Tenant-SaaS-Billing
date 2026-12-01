@@ -244,8 +244,13 @@ class Command(BaseCommand):
         # Six monthly PRO subscription payments to the platform (oldest
         # first), paid customer invoices spread over the same months,
         # plus customer invoices still open, overdue and in draft.
+        # One payment per calendar month. (Stepping back 30 days at a time
+        # can land twice in the same month, e.g. Aug 31 and Aug 1, and the
+        # invoice number below must be unique.)
+        day = min(max(now.day - 2, 1), 28)
         for months_ago in range(5, -1, -1):
-            paid_at = now - timedelta(days=30 * months_ago + 2)
+            year, month = divmod(now.year * 12 + now.month - 1 - months_ago, 12)
+            paid_at = now.replace(year=year, month=month + 1, day=day)
             number = f"DEMO-{paid_at:%Y%m}"
             invoice = Invoice.objects.create(
                 organization=org,

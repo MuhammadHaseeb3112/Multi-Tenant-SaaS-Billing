@@ -1050,3 +1050,131 @@ class RejectedUpgradeChargeTests(TestCase):
             self.subscription.status, Subscription.Status.PAST_DUE,
         )
         mock_retrieve.assert_not_called()
+
+
+# =============================================================================
+# ADMIN: WEBHOOK EVENTS + REPLAY OF FAILED EVENTS
+# =============================================================================
+
+from django.contrib.auth import get_user_model
+from django.contrib.messages import get_messages
+
+from apps.webhooks.models import WebhookEvent
+
+
+class WebhookEventAdminTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin_user = get_user_model().objects.create_superuser(
+            email="admin@example.com",
+            password="pass-12345",
+        )
+        cls.changelist_url = reverse("admin:webhooks_webhookevent_changelist")
+
+    def setUp(self):
+        self.client.force_login(self.admin_user)
+
+    def make_event(self, event_id, processed=False, error=""):
+        return WebhookEvent.objects.create(
+            stripe_event_id=event_id,
+            # An event type with no handler: processing it just marks it done.
+            event_type="customer.created",
+            payload={"id": event_id, "type": "customer.created"},
+            processed=processed,
+            error_message=error,
+        )
+
+    def replay(self, *events):
+        return self.client.post(
+            self.changelist_url,
+            {
+                "action": "replay_failed_events",
+                "_selected_action": [str(e.pk) for e in events],
+            },
+            follow=True,
+        )
+
+    def test_changelist_shows_status_and_filters_failed(self):
+        self.make_event("evt_ok", processed=True)
+        self.make_event("evt_failed", error="Plan not found")
+        self.make_event("evt_pending")
+
+        response = self.client.get(self.changelist_url, {"status": "failed"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "evt_failed")
+        self.assertContains(response, "Plan not found")
+        self.assertNotContains(response, "evt_ok")
+        self.assertNotContains(response, "evt_pending")
+
+    def test_events_cannot_be_added_or_deleted(self):
+        event = self.make_event("evt_locked", error="boom")
+
+        add = self.client.get(reverse("admin:webhooks_webhookevent_add"))
+        delete = self.client.get(
+            reverse("admin:webhooks_webhookevent_delete", args=[event.pk])
+        )
+
+        self.assertEqual(add.status_code, 403)
+        self.assertEqual(delete.status_code, 403)
+
+    def test_replay_processes_failed_event_and_clears_error(self):
+        event = self.make_event("evt_retry", error="Temporary Stripe error")
+
+        response = self.replay(event)
+
+        event.refresh_from_db()
+        self.assertTrue(event.processed)
+        self.assertIsNotNone(event.processed_at)
+        self.assertEqual(event.error_message, "")
+        self.assertIn(
+            "Replayed 1 event(s).",
+            [str(m) for m in get_messages(response.wsgi_request)],
+        )
+
+    def test_replay_uses_the_saved_payload(self):
+        event = self.make_event("evt_payload", error="boom")
+
+        with patch.object(StripeWebhookView, "handle_event") as handle_event:
+            self.replay(event)
+
+        handle_event.assert_called_once_with(event.payload)
+
+    def test_replay_skips_already_processed_events(self):
+        event = self.make_event("evt_done", processed=True)
+
+        with patch.object(StripeWebhookView, "handle_event") as handle_event:
+            response = self.replay(event)
+
+        handle_event.assert_not_called()
+        self.assertIn(
+            "Skipped 1 event(s) that were already processed.",
+            [str(m) for m in get_messages(response.wsgi_request)],
+        )
+
+    def test_replay_that_fails_again_saves_the_new_error(self):
+        event = self.make_event("evt_broken", error="old error")
+
+        with patch.object(
+            StripeWebhookView,
+            "handle_event",
+            side_effect=ValueError("Plan still missing"),
+        ):
+            response = self.replay(event)
+
+        event.refresh_from_db()
+        self.assertFalse(event.processed)
+        self.assertEqual(event.error_message, "Plan still missing")
+        self.assertTrue(
+            any(
+                "failed again: Plan still missing" in str(m)
+                for m in get_messages(response.wsgi_request)
+            )
+        )
+
+    def test_process_stored_event_reports_already_processed(self):
+        event = self.make_event("evt_twice", processed=True)
+
+        result = StripeWebhookView().process_stored_event(event)
+
+        self.assertEqual(result, StripeWebhookView.ALREADY_PROCESSED)

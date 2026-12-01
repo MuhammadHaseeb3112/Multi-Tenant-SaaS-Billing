@@ -120,20 +120,49 @@ class StripeWebhookView(APIView):
         )
 
         # ---------------------------------------------------------
-        # 5. Idempotency
+        # 5. Process (idempotent; shared with the admin replay action)
         # ---------------------------------------------------------
-        if not created and webhook_event.processed:
+        result = self.process_stored_event(webhook_event, event)
+
+        if result == self.ALREADY_PROCESSED:
             return Response(
                 {"detail": "Webhook already processed."},
                 status=status.HTTP_200_OK,
             )
 
-        # ---------------------------------------------------------
-        # 6. Process webhook
-        # ---------------------------------------------------------
-        # Stripe can deliver the same event twice at the same moment.
-        # The row lock serialises them: the second delivery waits, then
-        # sees processed=True and does nothing.
+        return Response(
+            {"detail": "Webhook processed successfully."},
+            status=status.HTTP_200_OK,
+        )
+
+    # =============================================================
+    # PROCESS A STORED EVENT
+    # =============================================================
+
+    PROCESSED = "processed"
+    ALREADY_PROCESSED = "already_processed"
+
+    def process_stored_event(self, webhook_event, event=None):
+        """
+        Run the handler for a stored WebhookEvent exactly once.
+
+        Used by the webhook endpoint and by the admin "replay" action.
+        ``event`` defaults to the payload saved on the row.
+
+        Returns PROCESSED or ALREADY_PROCESSED. On failure the error is
+        saved on the row and the exception is re-raised.
+        """
+
+        if event is None:
+            event = webhook_event.payload
+
+        if webhook_event.processed:
+            return self.ALREADY_PROCESSED
+
+        # Stripe can deliver the same event twice at the same moment, and
+        # an admin may replay it while Stripe retries. The row lock
+        # serialises them: the second caller waits, then sees
+        # processed=True and does nothing.
         try:
             with transaction.atomic():
                 webhook_event = (
@@ -143,10 +172,7 @@ class StripeWebhookView(APIView):
                 )
 
                 if webhook_event.processed:
-                    return Response(
-                        {"detail": "Webhook already processed."},
-                        status=status.HTTP_200_OK,
-                    )
+                    return self.ALREADY_PROCESSED
 
                 self.handle_event(event)
 
@@ -173,10 +199,7 @@ class StripeWebhookView(APIView):
 
             raise
 
-        return Response(
-            {"detail": "Webhook processed successfully."},
-            status=status.HTTP_200_OK,
-        )
+        return self.PROCESSED
 
     # =============================================================
     # EVENT ROUTER
