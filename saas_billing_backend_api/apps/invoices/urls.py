@@ -2,6 +2,7 @@ from django.urls import path
 
 from .views import (
     InvoiceListCreateView,
+    InvoiceSummaryView,
     InvoiceDetailView,
     InvoicePDFView,
     InvoiceSendView,
@@ -28,6 +29,11 @@ urlpatterns = [
         "organizations/<uuid:organization_id>/payments/",
         PaymentListView.as_view(),
         name="payment-list",
+    ),
+    path(
+        "organizations/<uuid:organization_id>/summary/",
+        InvoiceSummaryView.as_view(),
+        name="invoice-summary",
     ),
     path(
         "organizations/<uuid:organization_id>/",

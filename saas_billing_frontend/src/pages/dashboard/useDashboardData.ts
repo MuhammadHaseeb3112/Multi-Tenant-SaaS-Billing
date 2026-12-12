@@ -52,7 +52,8 @@ export function useDashboardData(
     void getAnalyticsOverview(organizationId)
       .then(setAnalytics)
       .catch(report("analytics"));
-    void getInvoices(organizationId)
+    // Only the newest few are shown: ask the server for one small page.
+    void getInvoices(organizationId, { pageSize: 5 })
       .then(setInvoices)
       .catch(report("invoices"));
     void getAuditLogs(organizationId)

@@ -24,6 +24,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
+from apps.core.cache import ALL, bump_scope
 from apps.accounts.models import User
 from apps.audit.services import create_audit_log
 from apps.billing.models import Plan, Subscription
@@ -131,6 +132,10 @@ class Command(BaseCommand):
         self.create_billing_history(acme, acme_sub, owner, now)
         self.create_usage(acme, owner, period_start, now)
         self.create_activity(acme, owner, accountant, member)
+
+        # The demo was rebuilt (partly with QuerySet.update, which sends no
+        # signals): drop every cached response.
+        bump_scope(ALL)
 
         self.stdout.write(
             self.style.SUCCESS(
@@ -406,7 +411,7 @@ class Command(BaseCommand):
 
         days = max((now - period_start).days, 1)
         records = []
-        for day in range(days):
+        for _day in range(days):
             records.append(
                 UsageRecord(
                     organization=org,

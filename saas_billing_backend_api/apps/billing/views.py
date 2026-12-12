@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.audit.services import create_audit_log
+from apps.core.cache import cache_response, organization_scope, plans_scope
 from apps.core.pagination import paginate
 from apps.tenants.models import Organization
 from apps.tenants.permissions import (
@@ -34,6 +35,7 @@ from .services import (
 class PlanListView(APIView):
     permission_classes = [AllowAny]
 
+    @cache_response(plans_scope, ttl=60 * 60)
     def get(self, request):
         plans = Plan.objects.filter(is_active=True)
         plans, headers = paginate(request, plans)
@@ -56,6 +58,7 @@ class OrganizationSubscriptionView(APIView):
         IsOrganizationMember,
     ]
 
+    @cache_response(organization_scope, ttl=5 * 60)
     def get(self, request, organization_id):
         subscription = get_object_or_404(
             Subscription.objects.select_related(

@@ -93,6 +93,14 @@ class Membership(models.Model):
     )
 
     class Meta:
+        indexes = [
+            # Team page and every permission check: active members of
+            # one organization.
+            models.Index(
+                fields=["organization", "is_active"],
+                name="membership_org_active_idx",
+            ),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=["user", "organization"],
@@ -148,6 +156,15 @@ class Invitation(models.Model):
     created_at = models.DateTimeField(
         auto_now_add=True,
     )
+
+    class Meta:
+        indexes = [
+            # Pending invitations list: one organization, newest first.
+            models.Index(
+                fields=["organization", "-created_at"],
+                name="invitation_org_created_idx",
+            ),
+        ]
 
     @staticmethod
     def generate_token():

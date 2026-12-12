@@ -208,3 +208,6 @@ STORAGES = {
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+
+# Readiness also checks the Celery broker (Redis) in production.
+HEALTH_CHECK_BROKER = env.bool("HEALTH_CHECK_BROKER", default=True)

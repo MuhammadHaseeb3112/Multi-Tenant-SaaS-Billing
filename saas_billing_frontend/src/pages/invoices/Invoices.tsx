@@ -22,15 +22,20 @@ import {
   createInvoice,
   deleteInvoice,
   downloadInvoicePdf,
-  getInvoices,
+  getInvoiceSummary,
+  listInvoices,
   sendInvoice,
   payInvoice,
   updateInvoice,
   type Invoice,
   type CreateInvoiceData,
+  type InvoiceSummary,
 } from "../../api/invoices";
 
 import "./Invoices.css";
+
+/** Invoices per page (the server allows up to 100). */
+const PAGE_SIZE = 20;
 
 interface InvoiceFormItem {
   id: string;
@@ -78,11 +83,18 @@ function InvoicesPage() {
   const { isFinance } = useOrgRole();
 
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  // Server-side paging: `invoices` holds one page; `totalCount` is the
+  // number of matching invoices on all pages.
+  const [page, setPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const [summary, setSummary] = useState<InvoiceSummary | null>(null);
   const [isLoading, setIsLoading] = useState(Boolean(organizationId));
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
+  // The search box value, sent to the server 300 ms after typing stops.
+  const [searchQuery, setSearchQuery] = useState("");
 
   // "customers": invoices this workspace sends to its own customers.
   // "platform": the workspace's own subscription invoices from
@@ -129,9 +141,19 @@ function InvoicesPage() {
       return;
     }
 
-    await getInvoices(organizationId)
-      .then((data) => {
-        setInvoices(data);
+    await Promise.all([
+      listInvoices(organizationId, {
+        page,
+        pageSize: PAGE_SIZE,
+        search: searchQuery,
+        source: invoiceTab,
+      }),
+      getInvoiceSummary(organizationId, invoiceTab),
+    ])
+      .then(([result, totals]) => {
+        setInvoices(result.invoices);
+        setTotalCount(result.total);
+        setSummary(totals);
         setError("");
       })
       .catch((err: unknown) => {
@@ -142,11 +164,26 @@ function InvoicesPage() {
         setIsLoading(false);
         setIsRefreshing(false);
       });
-  }, [organizationId]);
+  }, [organizationId, page, searchQuery, invoiceTab]);
 
   useEffect(() => {
     void fetchInvoices();
   }, [fetchInvoices]);
+
+  // Debounce the search box; a new search starts again on page 1.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const query = searchTerm.trim();
+      setSearchQuery((current) => {
+        if (current !== query) {
+          setPage(1);
+        }
+        return query;
+      });
+    }, 300);
+
+    return () => window.clearTimeout(timer);
+  }, [searchTerm]);
 
   // Refresh button and after create / send / pay.
   const loadInvoices = async (refresh = false) => {
@@ -161,69 +198,27 @@ function InvoicesPage() {
     await fetchInvoices();
   };
 
-  const tabInvoices = useMemo(
-    () =>
-      invoices.filter((invoice) =>
-        invoiceTab === "platform"
-          ? invoice.stripe_invoice_id !== null
-          : invoice.stripe_invoice_id === null,
-      ),
-    [invoices, invoiceTab],
-  );
+  // Filtering and search already happened on the server.
+  const filteredInvoices = invoices;
 
-  const platformCount = invoices.filter(
-    (invoice) => invoice.stripe_invoice_id !== null,
-  ).length;
+  const platformCount = summary?.platform_count ?? 0;
 
-  const filteredInvoices = useMemo(() => {
-    const query = searchTerm.trim().toLowerCase();
+  const stats = {
+    total: summary?.total ?? 0,
+    paid: summary?.paid ?? 0,
+    open: summary?.open ?? 0,
+    draft: summary?.draft ?? 0,
+    totalAmount: Number(summary?.total_amount ?? 0),
+  };
 
-    if (!query) {
-      return tabInvoices;
-    }
+  const pageCount = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  const firstRow = totalCount === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const lastRow = Math.min(page * PAGE_SIZE, totalCount);
 
-    return tabInvoices.filter((invoice) =>
-      [
-        invoice.invoice_number,
-        invoice.status,
-        invoice.billing_email,
-        invoice.currency,
-      ]
-        .filter(Boolean)
-        .some((value) =>
-          String(value).toLowerCase().includes(query),
-        ),
-    );
-  }, [tabInvoices, searchTerm]);
-
-  const stats = useMemo(() => {
-    const total = tabInvoices.length;
-
-    const paid = tabInvoices.filter(
-      (invoice) => invoice.status.toUpperCase() === "PAID",
-    ).length;
-
-    const open = tabInvoices.filter(
-      (invoice) => invoice.status.toUpperCase() === "OPEN",
-    ).length;
-
-    const draft = tabInvoices.filter(
-      (invoice) => invoice.status.toUpperCase() === "DRAFT",
-    ).length;
-
-    const totalAmount = tabInvoices.reduce(
-      (sum, invoice) => sum + Number(invoice.total || 0),
-      0,
-    );
-
-    return {
-      total,
-      paid,
-      open,
-      draft,
-      totalAmount,
-    };
-  }, [tabInvoices]);
+  const switchTab = (tab: "customers" | "platform") => {
+    setInvoiceTab(tab);
+    setPage(1);
+  };
 
   const formSubtotal = useMemo(() => {
     return formItems.reduce(
@@ -464,6 +459,10 @@ function InvoicesPage() {
         createdInvoice,
         ...current,
       ]);
+      setTotalCount((count) => count + 1);
+      void getInvoiceSummary(organizationId, invoiceTab)
+        .then(setSummary)
+        .catch(() => undefined);
 
       setIsCreateOpen(false);
 
@@ -741,7 +740,7 @@ function InvoicesPage() {
               ? "invoice-tab invoice-tab-active"
               : "invoice-tab"
           }
-          onClick={() => setInvoiceTab("customers")}
+          onClick={() => switchTab("customers")}
         >
           Customer invoices
         </button>
@@ -755,7 +754,7 @@ function InvoicesPage() {
               ? "invoice-tab invoice-tab-active"
               : "invoice-tab"
           }
-          onClick={() => setInvoiceTab("platform")}
+          onClick={() => switchTab("platform")}
         >
           Platform billing{platformCount > 0 ? ` (${platformCount})` : ""}
         </button>
@@ -1141,6 +1140,38 @@ function InvoicesPage() {
           })
         )}
       </div>
+
+      {totalCount > PAGE_SIZE && (
+        <nav className="invoice-pager" aria-label="Invoice pages">
+          <span>
+            {firstRow}–{lastRow} of {totalCount}
+          </span>
+
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => setPage((current) => Math.max(1, current - 1))}
+            disabled={page <= 1 || isLoading}
+          >
+            Previous
+          </button>
+
+          <span>
+            Page {page} of {pageCount}
+          </span>
+
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() =>
+              setPage((current) => Math.min(pageCount, current + 1))
+            }
+            disabled={page >= pageCount || isLoading}
+          >
+            Next
+          </button>
+        </nav>
+      )}
 
       {isCreateOpen && (
         <div

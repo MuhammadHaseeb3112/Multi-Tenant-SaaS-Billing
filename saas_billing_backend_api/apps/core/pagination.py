@@ -10,12 +10,14 @@ returns at most `limit` rows, starting at `offset`:
 The body stays a plain JSON array (the frontend expects one). Paging
 information goes in headers, like the GitHub API:
   X-Total-Count: 1234
-  X-Max-Page-Size: 500
+  X-Max-Page-Size: 100
   Link: </api/...?limit=100&offset=100>; rel="next"
 """
 
 DEFAULT_LIMIT = 100
-MAX_LIMIT = 500
+# The max page size: no list endpoint ever returns more rows than this.
+MAX_LIMIT = 100
+MAX_PAGE_SIZE = MAX_LIMIT
 
 
 def _int_param(request, name, default):

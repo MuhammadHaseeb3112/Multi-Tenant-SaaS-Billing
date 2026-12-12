@@ -13,7 +13,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.billing.models import Subscription
+from apps.core.cache import cache_response, organization_scope, platform_scope
 from apps.invoices.models import Invoice, Payment
+from apps.tenants.models import Organization
+from apps.tenants.permissions import IsOrganizationMember
 
 # Money kept after refunds. Revenue figures always use this, over
 # Payment.COLLECTED_STATUSES (SUCCEEDED + PARTIALLY_REFUNDED).
@@ -21,7 +24,6 @@ NET_AMOUNT = ExpressionWrapper(
     F("amount") - F("amount_refunded"),
     output_field=DecimalField(max_digits=12, decimal_places=2),
 )
-from apps.tenants.models import Organization
 
 
 def monthly_value(subscription):
@@ -72,8 +74,6 @@ def payment_trend(payments):
         for row in rows
     ]
 
-from apps.tenants.permissions import IsOrganizationMember
-
 
 class MRRView(APIView):
     """
@@ -86,6 +86,9 @@ class MRRView(APIView):
         IsOrganizationMember,
     ]
 
+    # Dashboard figures: invalidated on every billing write, and at
+    # most 60 s old for the time-based ones (overdue, trend window).
+    @cache_response(organization_scope, ttl=60)
     def get(self, request, organization_id):
 
         subscription = get_object_or_404(
@@ -120,6 +123,9 @@ class SubscriptionAnalyticsView(APIView):
         IsOrganizationMember,
     ]
 
+    # Dashboard figures: invalidated on every billing write, and at
+    # most 60 s old for the time-based ones (overdue, trend window).
+    @cache_response(organization_scope, ttl=60)
     def get(self, request, organization_id):
 
         # The organization is already protected by
@@ -180,6 +186,9 @@ class RevenueTrendView(APIView):
         IsOrganizationMember,
     ]
 
+    # Dashboard figures: invalidated on every billing write, and at
+    # most 60 s old for the time-based ones (overdue, trend window).
+    @cache_response(organization_scope, ttl=60)
     def get(self, request, organization_id):
 
         # Make sure the organization has a subscription
@@ -218,6 +227,9 @@ class ChurnView(APIView):
         IsOrganizationMember,
     ]
 
+    # Dashboard figures: invalidated on every billing write, and at
+    # most 60 s old for the time-based ones (overdue, trend window).
+    @cache_response(organization_scope, ttl=60)
     def get(self, request, organization_id):
 
         subscriptions = Subscription.objects.filter(
@@ -281,6 +293,9 @@ class AnalyticsOverviewView(APIView):
         IsOrganizationMember,
     ]
 
+    # Dashboard figures: invalidated on every billing write, and at
+    # most 60 s old for the time-based ones (overdue, trend window).
+    @cache_response(organization_scope, ttl=60)
     def get(self, request, organization_id):
 
         # -------------------------------------------------
@@ -476,6 +491,7 @@ class PlatformOverviewView(APIView):
     CHURN_WINDOW_DAYS = 30
     TREND_MONTHS = 12
 
+    @cache_response(platform_scope, ttl=5 * 60)
     def get(self, request):
         now = timezone.now()
 

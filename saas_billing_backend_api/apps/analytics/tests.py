@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, timedelta, UTC
 from django.utils import timezone
 from decimal import Decimal
 
@@ -18,7 +18,7 @@ def record_payment(invoice, paid_on=None):
     paid invoice in these tests also gets the Payment the app would
     have recorded.
     """
-    from datetime import datetime, time, timezone as dt_timezone
+    from datetime import datetime, time
 
     paid_on = paid_on or invoice.issue_date
 
@@ -28,7 +28,7 @@ def record_payment(invoice, paid_on=None):
         amount=invoice.total,
         currency=invoice.currency,
         method=Payment.Method.MANUAL,
-        paid_at=datetime.combine(paid_on, time(12), tzinfo=dt_timezone.utc),
+        paid_at=datetime.combine(paid_on, time(12), tzinfo=UTC),
     )
 from apps.tenants.models import Membership, Organization
 
@@ -771,14 +771,14 @@ class PaymentBasedRevenueTests(AnalyticsTestBase):
         )
 
     def test_stripe_payment_without_local_invoice_counts(self):
-        from datetime import datetime, timezone as dt_timezone
+        from datetime import datetime
 
         # A Stripe subscription payment: before Phase 5 this never
         # reached analytics, so "paid revenue" stayed 0.
         self.make_payment(
             self.organization,
             "100.00",
-            datetime(2026, 3, 5, tzinfo=dt_timezone.utc),
+            datetime(2026, 3, 5, tzinfo=UTC),
         )
 
         self.authenticate(self.owner)

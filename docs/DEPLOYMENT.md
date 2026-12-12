@@ -187,8 +187,25 @@ third-party cookies, so same-origin is the robust choice.
 - [ ] Database dumps never in the repo or Docker image (`.gitignore`, `.dockerignore`)
 - [ ] One `celery-beat` instance
 - [ ] `NUM_PROXIES` matches the real proxy chain (else rate limits see the proxy IP)
-- [ ] Database backups + restore tested
+- [ ] Off-server backups configured and a restore tested (`deploy/backup/README.md`)
 - [ ] Monitoring for webhook events with `processed=False`
+
+## 6a. Operations
+
+- **Backups:** the `backup` service dumps PostgreSQL nightly to S3-compatible
+  object storage (Oracle Object Storage), keeps 7 daily + 4 weekly copies,
+  and `restore.sh` restores into a new database or over the live one. Setup
+  and commands: `deploy/backup/README.md`.
+- **Logs:** one JSON object per line (`LOG_FORMAT=json`) with a request ID;
+  the same ID is returned in the `X-Request-ID` response header.
+- **Errors:** set `SENTRY_DSN` (backend) and `SENTRY_FRONTEND_DSN` (React
+  app) to report errors to Sentry. Browser reports go through
+  `/api/monitoring/sentry/` on the same origin, so the CSP stays strict.
+- **Uptime:** `.github/workflows/uptime.yml` calls `/api/health/ready/`
+  (database, Redis cache, Celery broker) every 15 minutes; a failed run
+  emails the repository owner. GitHub pauses scheduled workflows after 60
+  days without commits: re-enable it in the Actions tab if that happens.
+- **Performance:** `loadtest/README.md` (k6 script and results).
 
 ## 7. Scaling further
 
@@ -201,8 +218,9 @@ third-party cookies, so same-origin is the robust choice.
 
 ## 8. Known limitations / next steps
 
-- Invoice lists are not paginated server-side yet (activity lists are
-  bounded to the newest 100–500 rows).
+- Lists return at most 100 rows per request (`?page`/`?page_size` or
+  `?limit`/`?offset`, total in `X-Total-Count`); the invoices page pages,
+  searches and filters on the server.
 - No end-to-end browser tests in CI (unit/component tests run with Vitest;
   end-to-end flows were verified manually with headless Chrome).
 - Email uses the console backend unless SMTP variables are set.

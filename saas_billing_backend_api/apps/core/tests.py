@@ -46,6 +46,26 @@ class HealthTests(APITestCase):
 
 class RequestIDTests(APITestCase):
 
+
+    def test_ready_checks_the_broker_when_enabled(self):
+        with self.settings(
+            HEALTH_CHECK_BROKER=True,
+            CELERY_BROKER_URL="redis://127.0.0.1:6379/0",
+        ), patch("redis.Redis.ping", return_value=True):
+            response = self.client.get(reverse("health-ready"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["checks"]["broker"], "ok")
+
+    def test_ready_is_503_when_the_broker_is_down(self):
+        with self.settings(
+            HEALTH_CHECK_BROKER=True,
+            CELERY_BROKER_URL="redis://127.0.0.1:6379/0",
+        ), patch("redis.Redis.ping", side_effect=OSError("down")):
+            response = self.client.get(reverse("health-ready"))
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data["checks"]["broker"], "error")
     def test_generated_when_missing(self):
         response = self.client.get(reverse("health"))
 
@@ -111,7 +131,7 @@ class BoundedListTests(APITestCase):
     def test_limit_param_is_capped(self):
         self.assertEqual(len(self.client.get(self.url + "?limit=5").data), 5)
         self.assertEqual(
-            len(self.client.get(self.url + "?limit=99999").data), 120
+            len(self.client.get(self.url + "?limit=99999").data), 100
         )
         self.assertEqual(
             len(self.client.get(self.url + "?limit=abc").data), 100
@@ -134,8 +154,8 @@ class BoundedListTests(APITestCase):
     def test_page_size_is_capped_too(self):
         response = self.client.get(self.url + "?page_size=999999")
 
-        self.assertLessEqual(len(response.data), 500)
-        self.assertEqual(response["X-Max-Page-Size"], "500")
+        self.assertEqual(len(response.data), 100)
+        self.assertEqual(response["X-Max-Page-Size"], "100")
 
     def test_page_and_page_size_work_like_limit_and_offset(self):
         by_offset = self.client.get(self.url + "?limit=50&offset=50").data

@@ -4,12 +4,10 @@ import json
 from unittest.mock import patch
 
 import stripe
-from django.conf import settings
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from datetime import datetime, timezone as datetime_timezone
-from unittest.mock import patch
+from datetime import datetime, UTC
 
 from django.test import TestCase
 
@@ -172,13 +170,13 @@ class StripeSubscriptionUpdateTests(TestCase):
         self.assertEqual(
             self.subscription.current_period_start,
             datetime.fromtimestamp(
-                start_timestamp, tz=datetime_timezone.utc
+                start_timestamp, tz=UTC
             ),
         )
         self.assertEqual(
             self.subscription.current_period_end,
             datetime.fromtimestamp(
-                end_timestamp, tz=datetime_timezone.utc
+                end_timestamp, tz=UTC
             ),
         )
 
@@ -514,7 +512,7 @@ class InvoiceWebhookHandlerTests(TestCase):
         self.assertEqual(
             self.subscription.current_period_end,
             datetime.fromtimestamp(
-                end_timestamp, tz=datetime_timezone.utc
+                end_timestamp, tz=UTC
             ),
         )
         mock_retrieve.assert_called_once_with("sub_invoice_handler_test")

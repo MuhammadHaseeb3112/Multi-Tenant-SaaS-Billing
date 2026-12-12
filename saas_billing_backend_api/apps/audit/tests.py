@@ -5,7 +5,6 @@ from rest_framework.test import APITestCase
 from apps.accounts.models import User
 from apps.tenants.models import Organization, Membership
 
-from .models import AuditLog
 from .services import create_audit_log
 
 

@@ -2,7 +2,7 @@ import stripe
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import F
+from django.db.models import Count, F, Q, Sum
 from django.utils import timezone
 from .tasks import send_invoice_email_task
 from django.http import HttpResponse
@@ -16,7 +16,6 @@ from rest_framework.views import APIView
 
 from .services import (
     generate_invoice_pdf,
-    send_invoice_email,
 )
 
 from apps.tenants.models import Organization
@@ -27,7 +26,9 @@ from apps.tenants.permissions import (
 )
 
 from apps.accounts.security import AuthRateThrottle
+from apps.core.cache import cache_response, organization_scope
 from apps.core.pagination import MAX_LIMIT, paginate
+from apps.core.signals import bump_organization
 
 from .models import Invoice, Payment
 from .public import read_payment_token
@@ -78,6 +79,8 @@ def send_invoice_to_customer(invoice, user):
         updated_at=timezone.now(),
     )
     invoice.refresh_from_db()
+    # QuerySet.update() sends no signals: drop the cached totals here.
+    bump_organization(invoice.organization_id)
 
     create_audit_log(
         organization=invoice.organization,
@@ -104,6 +107,81 @@ def send_invoice_to_customer(invoice, user):
     return None
 
 
+INVOICE_SOURCES = {
+    # Invoices this workspace sends to its own customers.
+    "customers": {"stripe_invoice_id__isnull": True},
+    # The workspace's own subscription invoices, mirrored from Stripe.
+    "platform": {"stripe_invoice_id__isnull": False},
+}
+
+
+def filter_invoices(request, invoices):
+    """
+    Apply the list filters from the query string:
+      ?source=customers|platform  ?status=PAID  ?search=text
+    `search` matches the invoice number, billing email, status or currency.
+    """
+
+    params = request.query_params
+
+    source = params.get("source", "").strip().lower()
+    if source in INVOICE_SOURCES:
+        invoices = invoices.filter(**INVOICE_SOURCES[source])
+
+    status_filter = params.get("status", "").strip().upper()
+    if status_filter in Invoice.Status.values:
+        invoices = invoices.filter(status=status_filter)
+
+    search = params.get("search", "").strip()[:100]
+    if search:
+        invoices = invoices.filter(
+            Q(invoice_number__icontains=search)
+            | Q(billing_email__icontains=search)
+            | Q(status__iexact=search)
+            | Q(currency__iexact=search)
+        )
+
+    return invoices
+
+
+class InvoiceSummaryView(APIView):
+    """
+    GET: totals for the invoices page cards (count per status and total
+    value), computed in the database. Same ?source= filter as the list.
+    """
+
+    permission_classes = [IsAuthenticated, IsOrganizationMember]
+
+    @cache_response(organization_scope, ttl=5 * 60)
+    def get(self, request, organization_id):
+        invoices = Invoice.objects.filter(organization_id=organization_id)
+        platform_count = invoices.filter(**INVOICE_SOURCES["platform"]).count()
+
+        source = request.query_params.get("source", "").strip().lower()
+        if source in INVOICE_SOURCES:
+            invoices = invoices.filter(**INVOICE_SOURCES[source])
+
+        row = invoices.aggregate(
+            invoice_count=Count("id"),
+            paid=Count("id", filter=Q(status=Invoice.Status.PAID)),
+            open=Count("id", filter=Q(status=Invoice.Status.OPEN)),
+            draft=Count("id", filter=Q(status=Invoice.Status.DRAFT)),
+            amount=Sum("total"),
+        )
+
+        return Response(
+            {
+                "total": row["invoice_count"],
+                "paid": row["paid"],
+                "open": row["open"],
+                "draft": row["draft"],
+                "total_amount": f"{row['amount'] or 0:.2f}",
+                "platform_count": platform_count,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
 class InvoiceListCreateView(APIView):
     """
     GET:  any organization member can list invoices.
@@ -116,17 +194,18 @@ class InvoiceListCreateView(APIView):
 
         return [IsAuthenticated(), IsOrganizationMember()]
 
+    # Load test (loadtest/README.md): the busiest data endpoint. Cached per
+    # organization + query string; every invoice write drops the cache.
+    @cache_response(organization_scope, ttl=60)
     def get(self, request, organization_id):
-        invoices = (
-            Invoice.objects
-            .filter(
-                organization_id=organization_id,
-            )
-            .prefetch_related("items")
-        )
-        # The invoices page searches and filters in the browser, so the
-        # default page is the maximum (newest first, see Meta.ordering).
-        invoices, headers = paginate(request, invoices, default=MAX_LIMIT)
+        invoices = filter_invoices(
+            request,
+            Invoice.objects.filter(organization_id=organization_id),
+        ).prefetch_related("items")
+
+        # Newest first (Meta.ordering), 20 per page by default, at most
+        # MAX_LIMIT: search, filters and paging all happen in the database.
+        invoices, headers = paginate(request, invoices, default=20)
 
         serializer = InvoiceSerializer(
             invoices,

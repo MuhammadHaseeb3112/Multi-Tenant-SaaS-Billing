@@ -5,6 +5,7 @@ import uuid
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
+from datetime import UTC
 
 
 class ApiKey(models.Model):
@@ -399,10 +400,10 @@ class UsageLimitOverride(models.Model):
 
         # Two deals for the same org must not cover the same moment,
         # otherwise it would be unclear which limit applies.
-        from datetime import datetime, timezone as dt_timezone
+        from datetime import datetime
 
-        far_past = datetime.min.replace(tzinfo=dt_timezone.utc)
-        far_future = datetime.max.replace(tzinfo=dt_timezone.utc)
+        far_past = datetime.min.replace(tzinfo=UTC)
+        far_future = datetime.max.replace(tzinfo=UTC)
         start = self.starts_at or far_past
         end = self.ends_at or far_future
 

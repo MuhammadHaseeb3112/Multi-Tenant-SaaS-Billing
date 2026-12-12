@@ -19,7 +19,13 @@ threads = int(os.environ.get("GUNICORN_THREADS", "2"))
 # Stripe/PDF requests can be slow; anything longer is a bug.
 timeout = int(os.environ.get("GUNICORN_TIMEOUT", "60"))
 graceful_timeout = 30
+# Keep the nginx -> gunicorn connection open between requests (nginx's
+# upstream keepalive); must stay below nginx's own idle timeout.
 keepalive = 5
+
+# Heartbeat files in memory, not on the container's overlay disk (a slow
+# disk otherwise makes healthy workers look stuck and get killed).
+worker_tmp_dir = "/dev/shm"
 
 # Recycle workers now and then (protects against slow memory leaks).
 max_requests = 1000

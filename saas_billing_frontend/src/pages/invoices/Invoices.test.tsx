@@ -11,9 +11,48 @@ const api = vi.hoisted(() => ({
   deleteInvoice: vi.fn(),
 }));
 
+// The page asks the server for one page plus the summary; both are
+// derived here from the rows a test gives api.getInvoices, applying the
+// same ?source= filter as the backend.
+type Row = { status: string; stripe_invoice_id?: string | null };
+
+const countStatus = (rows: Row[], status: string) =>
+  rows.filter((row) => row.status === status).length;
+
+const bySource = (rows: Row[], source?: string) =>
+  source === "platform"
+    ? rows.filter((row) => row.stripe_invoice_id)
+    : source === "customers"
+      ? rows.filter((row) => !row.stripe_invoice_id)
+      : rows;
+
 vi.mock("../../api/invoices", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api/invoices")>()),
   getInvoices: api.getInvoices,
+  listInvoices: async (
+    organizationId: string,
+    params: { source?: string; page?: number; pageSize?: number } = {},
+  ) => {
+    const rows = bySource(
+      (await api.getInvoices(organizationId)) ?? [],
+      params.source,
+    );
+    const size = params.pageSize ?? rows.length;
+    const start = ((params.page ?? 1) - 1) * size;
+    return { invoices: rows.slice(start, start + size), total: rows.length };
+  },
+  getInvoiceSummary: async (organizationId: string, source?: string) => {
+    const all: Row[] = (await api.getInvoices(organizationId)) ?? [];
+    const rows = bySource(all, source);
+    return {
+      total: rows.length,
+      paid: countStatus(rows, "PAID"),
+      open: countStatus(rows, "OPEN"),
+      draft: countStatus(rows, "DRAFT"),
+      total_amount: "0.00",
+      platform_count: bySource(all, "platform").length,
+    };
+  },
   sendInvoice: api.sendInvoice,
   createInvoice: api.createInvoice,
   updateInvoice: api.updateInvoice,
@@ -344,5 +383,29 @@ describe("Deleting a draft", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete draft" }));
 
     expect(api.deleteInvoice).not.toHaveBeenCalled();
+  });
+});
+
+describe("Invoice paging", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    api.getInvoices.mockResolvedValue(
+      Array.from({ length: 25 }, (_, i) => invoice(String(i + 1), "DRAFT")),
+    );
+  });
+
+  it("shows 20 invoices per page and pages on the server", async () => {
+    renderWithOrg(<Invoices />, { role: "OWNER" });
+
+    expect(await screen.findByText("INV-20")).toBeInTheDocument();
+    expect(screen.queryByText("INV-21")).not.toBeInTheDocument();
+    expect(screen.getByText("1–20 of 25")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    expect(await screen.findByText("INV-21")).toBeInTheDocument();
+    expect(screen.queryByText("INV-1")).not.toBeInTheDocument();
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
   });
 });

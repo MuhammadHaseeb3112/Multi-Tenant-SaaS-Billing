@@ -1,8 +1,8 @@
 name: CI
 
 on:
+  # Every push (any branch) and every pull request.
   push:
-    branches: [main]
   pull_request:
 
 concurrency:
@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend (Django tests)
+    name: Backend (lint, migrations, tests, audit)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 
@@ -62,10 +62,18 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
-          cache-dependency-path: saas_billing_backend_api/requirements.txt
+          cache-dependency-path: |
+            saas_billing_backend_api/requirements.txt
+            saas_billing_backend_api/requirements-dev.txt
 
-      - name: Install dependencies
-        run: pip install -r requirements.txt
+      - name: Install dependencies (app + dev tools)
+        run: pip install -r requirements-dev.txt
+
+      - name: Lint (ruff)
+        run: ruff check .
+
+      - name: Known vulnerabilities in Python packages (pip-audit)
+        run: pip-audit -r requirements.txt --progress-spinner off
 
       - name: Django system check
         run: python manage.py check
@@ -95,6 +103,8 @@ jobs:
           cache-dependency-path: saas_billing_frontend/package-lock.json
 
       - run: npm ci
+      - name: Known vulnerabilities in npm packages (npm audit)
+        run: npm audit --audit-level=high
       - run: npm run lint
       - name: Unit and component tests (Vitest)
         run: npm test

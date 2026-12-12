@@ -15,11 +15,11 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.accounts.security import AuthRateThrottle
 from apps.audit.services import create_audit_log
+from apps.core.cache import cache_response, organization_scope
 from apps.core.pagination import MAX_LIMIT, paginate
 
 from .models import Invitation, Membership, Organization
 
-logger = logging.getLogger(__name__)
 from .permissions import (
     IsOrganizationAdmin,
     IsOrganizationMember,
@@ -32,6 +32,8 @@ from .serializers import (
     OrganizationSerializer,
     UpdateMembershipSerializer,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class OrganizationCreateView(APIView):
@@ -129,6 +131,7 @@ class OrganizationDetailView(APIView):
         IsOrganizationMember,
     ]
 
+    @cache_response(organization_scope, ttl=10 * 60)
     def get(self, request, organization_id):
         organization = get_object_or_404(
             Organization,
@@ -437,7 +440,7 @@ class OrganizationInvitationCreateView(APIView):
             .select_related("invited_by")
             .order_by("-created_at", "-pk")
         )
-        invitations, headers = paginate(request, invitations, default=200)
+        invitations, headers = paginate(request, invitations, default=MAX_LIMIT)
 
         return Response(
             [serialize_invitation(invitation) for invitation in invitations],

@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import environ 
@@ -369,6 +370,10 @@ CELERY_BROKER_URL = env(
     default="redis://127.0.0.1:6380/0",
 )
 
+# /api/health/ready/ also PINGs the broker. On in production (where Celery
+# runs); off by default so tests and a bare local run stay "ready".
+HEALTH_CHECK_BROKER = env.bool("HEALTH_CHECK_BROKER", default=False)
+
 CELERY_RESULT_BACKEND = env(
     "REDIS_URL",
     default="redis://127.0.0.1:6380/0",
@@ -424,6 +429,9 @@ CORS_ALLOWED_ORIGINS = [
 # refresh cookie cross-origin (the recommended setup proxies /api instead).
 CORS_ALLOW_CREDENTIALS = True
 
+# Paging headers the frontend reads when it runs on another origin (dev).
+CORS_EXPOSE_HEADERS = ["X-Total-Count", "X-Max-Page-Size", "Link", "X-Request-ID"]
+
 # =============================================================================
 # DJANGO ADMIN URL
 # =============================================================================
@@ -444,3 +452,34 @@ def _normalise_admin_url(value):
 
 
 ADMIN_URL = _normalise_admin_url(env("DJANGO_ADMIN_URL", default="admin/"))
+
+
+# =============================================================================
+# ERROR MONITORING (Sentry)
+# =============================================================================
+#
+# Off unless SENTRY_DSN is set (see apps/core/monitoring.py).
+# SENTRY_FRONTEND_DSN: the React project's DSN; its reports are forwarded
+# by /api/monitoring/sentry/ (same origin, so the CSP stays strict).
+
+SENTRY_DSN = env("SENTRY_DSN", default="")
+SENTRY_FRONTEND_DSN = env("SENTRY_FRONTEND_DSN", default="")
+SENTRY_ENVIRONMENT = env(
+    "SENTRY_ENVIRONMENT",
+    default=(
+        "production"
+        if os.environ.get("DJANGO_SETTINGS_MODULE", "").endswith("production")
+        else "development"
+    ),
+)
+SENTRY_TRACES_SAMPLE_RATE = env.float("SENTRY_TRACES_SAMPLE_RATE", default=0.0)
+
+if SENTRY_DSN:
+    from apps.core.monitoring import init_sentry
+
+    init_sentry(
+        SENTRY_DSN,
+        environment=SENTRY_ENVIRONMENT,
+        release=env("GIT_SHA", default=""),
+        traces_sample_rate=SENTRY_TRACES_SAMPLE_RATE,
+    )

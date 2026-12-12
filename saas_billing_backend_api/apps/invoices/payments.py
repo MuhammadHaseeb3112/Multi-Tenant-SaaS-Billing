@@ -13,7 +13,7 @@ Stripe-based functions are idempotent: the unique Stripe IDs on Invoice
 and Payment mean a replayed webhook never records money twice.
 """
 
-from datetime import datetime, timezone as datetime_timezone
+from datetime import datetime, UTC
 from decimal import Decimal
 
 from django.db import transaction
@@ -37,7 +37,7 @@ def timestamp_to_datetime(value):
     if not value:
         return None
 
-    return datetime.fromtimestamp(value, tz=datetime_timezone.utc)
+    return datetime.fromtimestamp(value, tz=UTC)
 
 
 def _invoice_paid_at(stripe_invoice):

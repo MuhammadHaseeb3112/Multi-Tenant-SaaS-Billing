@@ -7,6 +7,9 @@ import { AuthProvider } from "./context/AuthProvider";
 import { OrganizationProvider } from "./context/OrganizationProvider";
 
 import "./index.css";
+import { startMonitoring } from "./monitoring";
+
+startMonitoring();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

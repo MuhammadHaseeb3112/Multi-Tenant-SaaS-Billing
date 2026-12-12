@@ -4,7 +4,7 @@ Phase 8: usage overage — enforcement, period-end billing via the
 """
 
 import json
-from datetime import datetime, timedelta, timezone as dt_timezone
+from datetime import datetime, timedelta, UTC
 from decimal import Decimal
 from io import StringIO
 from unittest.mock import patch
@@ -170,8 +170,8 @@ class OverageBillingWebhookTests(OverageTestBase):
         self.url = reverse("stripe-webhook")
 
         # The period that just closed.
-        self.closed_start = datetime(2026, 10, 1, tzinfo=dt_timezone.utc)
-        self.closed_end = datetime(2026, 11, 1, tzinfo=dt_timezone.utc)
+        self.closed_start = datetime(2026, 10, 1, tzinfo=UTC)
+        self.closed_end = datetime(2026, 11, 1, tzinfo=UTC)
 
     def usage_at(self, when, quantity):
         record = UsageRecord.objects.create(
@@ -343,7 +343,7 @@ class BillOverageCommandTests(OverageTestBase):
             organization=self.organization, quantity=10250
         )
         UsageRecord.objects.filter(pk=record.pk).update(
-            recorded_at=datetime(2026, 9, 15, tzinfo=dt_timezone.utc)
+            recorded_at=datetime(2026, 9, 15, tzinfo=UTC)
         )
 
     def run_cmd(self, *extra):

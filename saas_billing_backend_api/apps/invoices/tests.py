@@ -2029,7 +2029,6 @@ class PaymentRecordingTests(InvoiceTestBase):
         self.assertFalse(Payment.objects.exists())
 
     def test_finance_can_list_payments_tenant_scoped(self):
-        from django.utils import timezone
 
         from .models import Payment
 

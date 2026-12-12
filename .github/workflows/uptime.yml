@@ -1,0 +1,36 @@
+name: Uptime
+
+# Checks the live site's readiness endpoint (database, Redis cache and
+# Celery broker) every 15 minutes. A failed run makes GitHub email the
+# repository owner. Set the repository variable UPTIME_URL to change the
+# address (Settings > Secrets and variables > Actions > Variables).
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  health:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      URL: ${{ vars.UPTIME_URL || 'https://mh-saas-billing.duckdns.org/api/health/ready/' }}
+
+    steps:
+      - name: GET the readiness endpoint (3 tries)
+        run: |
+          for attempt in 1 2 3; do
+            code=$(curl -s -o body.json -w '%{http_code}' --max-time 15 "$URL" || true)
+            echo "Attempt $attempt: HTTP $code"
+            cat body.json 2>/dev/null; echo
+            if [ "$code" = "200" ]; then
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::$URL is not healthy (last HTTP $code)"
+          exit 1

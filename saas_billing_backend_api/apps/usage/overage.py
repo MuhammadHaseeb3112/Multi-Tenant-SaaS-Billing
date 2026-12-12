@@ -16,7 +16,7 @@ Safety:
       a retried webhook can never create a second invoice item.
 """
 
-from datetime import datetime, timezone as dt_timezone
+from datetime import datetime, UTC
 
 import stripe
 from django.conf import settings
@@ -29,7 +29,7 @@ from .services import calculate_overage_amount, get_usage_terms
 
 
 def _from_timestamp(value):
-    return datetime.fromtimestamp(int(value), tz=dt_timezone.utc)
+    return datetime.fromtimestamp(int(value), tz=UTC)
 
 
 def usage_in_window(organization_id, start, end):

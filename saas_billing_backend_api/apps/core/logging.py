@@ -6,14 +6,14 @@ level, logger or request_id without regex parsing.
 
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 
 class JSONFormatter(logging.Formatter):
     def format(self, record):
         payload = {
             "time": datetime.fromtimestamp(
-                record.created, tz=timezone.utc
+                record.created, tz=UTC
             ).isoformat(),
             "level": record.levelname,
             "logger": record.name,

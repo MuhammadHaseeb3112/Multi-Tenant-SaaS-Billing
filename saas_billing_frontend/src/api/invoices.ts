@@ -50,11 +50,74 @@ export interface InvoicePaymentResponse {
   session_id: string;
 }
 
-export const getInvoices = async (
+export interface InvoiceListParams {
+  /** 1-based page number. */
+  page?: number;
+  /** Rows per page (the server caps it at 100). */
+  pageSize?: number;
+  /** Matches invoice number, billing email, status or currency. */
+  search?: string;
+  status?: string;
+  /** "customers": own customer invoices; "platform": Stripe subscription invoices. */
+  source?: "customers" | "platform";
+}
+
+export interface InvoicePage {
+  invoices: Invoice[];
+  /** Rows matching the filters across all pages (X-Total-Count). */
+  total: number;
+}
+
+export interface InvoiceSummary {
+  total: number;
+  paid: number;
+  open: number;
+  draft: number;
+  total_amount: string;
+  /** Platform (Stripe subscription) invoices, whatever the source filter. */
+  platform_count: number;
+}
+
+/** One page of invoices; search, filters and paging run on the server. */
+export const listInvoices = async (
   organizationId: string,
-): Promise<Invoice[]> => {
+  params: InvoiceListParams = {},
+): Promise<InvoicePage> => {
+  const query: Record<string, string | number> = {};
+  if (params.page) query.page = params.page;
+  if (params.pageSize) query.page_size = params.pageSize;
+  if (params.search) query.search = params.search;
+  if (params.status) query.status = params.status;
+  if (params.source) query.source = params.source;
+
   const response = await apiClient.get<Invoice[]>(
     `/invoices/organizations/${organizationId}/`,
+    { params: query },
+  );
+
+  const total = Number(response.headers?.["x-total-count"]);
+
+  return {
+    invoices: response.data,
+    total: Number.isFinite(total) ? total : response.data.length,
+  };
+};
+
+/** The newest invoices (first page), e.g. for the dashboard. */
+export const getInvoices = async (
+  organizationId: string,
+  params: InvoiceListParams = {},
+): Promise<Invoice[]> =>
+  (await listInvoices(organizationId, params)).invoices;
+
+/** Counts per status and total value, for the invoices page cards. */
+export const getInvoiceSummary = async (
+  organizationId: string,
+  source?: "customers" | "platform",
+): Promise<InvoiceSummary> => {
+  const response = await apiClient.get<InvoiceSummary>(
+    `/invoices/organizations/${organizationId}/summary/`,
+    { params: source ? { source } : {} },
   );
 
   return response.data;

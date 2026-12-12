@@ -102,6 +102,18 @@ class Invoice(models.Model):
 
     class Meta:
         ordering = ["-issue_date", "-created_at"]
+        indexes = [
+            # The invoice list: one organization, newest first.
+            models.Index(
+                fields=["organization", "-issue_date", "-created_at"],
+                name="invoice_org_issue_idx",
+            ),
+            # Status filter, summary cards, dunning and analytics.
+            models.Index(
+                fields=["organization", "status"],
+                name="invoice_org_status_idx",
+            ),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=["organization", "invoice_number"],

@@ -12,6 +12,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@sentry/react": "^11.27.0",
     "axios": "^1.20.0",
     "lucide-react": "^1.46.0",
     "react": "^19.2.8",

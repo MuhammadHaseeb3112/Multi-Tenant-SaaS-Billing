@@ -1074,3 +1074,20 @@
     background: linear-gradient(135deg, #6366f1, #7c3aed);
     color: #ffffff;
 }
+
+/* Pager under the invoice table (server-side paging). */
+.invoice-pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+  color: #94a3b8;
+  font-size: 14px;
+}
+
+.invoice-pager button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
