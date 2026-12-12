@@ -15,6 +15,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.accounts.security import AuthRateThrottle
 from apps.audit.services import create_audit_log
+from apps.core.pagination import MAX_LIMIT, paginate
 
 from .models import Invitation, Membership, Organization
 
@@ -153,7 +154,10 @@ class OrganizationMembersView(APIView):
         memberships = Membership.objects.filter(
             organization_id=organization_id,
             is_active=True,
-        ).select_related("user")
+        ).select_related("user").order_by("created_at", "pk")
+        memberships, headers = paginate(
+            request, memberships, default=MAX_LIMIT
+        )
 
         serializer = MembershipSerializer(
             memberships,
@@ -163,6 +167,7 @@ class OrganizationMembersView(APIView):
         return Response(
             serializer.data,
             status=status.HTTP_200_OK,
+            headers=headers,
         )
 
 
@@ -430,12 +435,14 @@ class OrganizationInvitationCreateView(APIView):
             Invitation.objects
             .filter(organization_id=organization_id)
             .select_related("invited_by")
-            .order_by("-created_at")[:200]
+            .order_by("-created_at", "-pk")
         )
+        invitations, headers = paginate(request, invitations, default=200)
 
         return Response(
             [serialize_invitation(invitation) for invitation in invitations],
             status=status.HTTP_200_OK,
+            headers=headers,
         )
 
     def post(self, request, organization_id):

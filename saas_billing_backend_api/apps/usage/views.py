@@ -9,6 +9,7 @@ from rest_framework.views import APIView
 
 from apps.audit.services import create_audit_log
 from apps.billing.models import Subscription
+from apps.core.pagination import MAX_LIMIT, paginate
 from apps.tenants.models import Organization
 from apps.tenants.permissions import (
     IsOrganizationAdmin,
@@ -146,10 +147,12 @@ class OverageChargeListView(APIView):
         charges = OverageCharge.objects.filter(
             organization_id=organization_id
         )
+        charges, headers = paginate(request, charges, default=MAX_LIMIT)
 
         return Response(
             OverageChargeSerializer(charges, many=True).data,
             status=status.HTTP_200_OK,
+            headers=headers,
         )
 
 
@@ -188,9 +191,12 @@ class ApiKeyListCreateView(APIView):
                 )
             )
 
+        keys, headers = paginate(request, keys, default=MAX_LIMIT)
+
         return Response(
             ApiKeySerializer(keys, many=True).data,
             status=status.HTTP_200_OK,
+            headers=headers,
         )
 
     def post(self, request, organization_id):

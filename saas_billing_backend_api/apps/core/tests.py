@@ -124,6 +124,121 @@ class BoundedListTests(APITestCase):
 
         self.assertEqual(response.data[0]["action"], "LATEST")
 
+    def test_total_and_next_page_headers(self):
+        response = self.client.get(self.url + "?limit=50")
+
+        self.assertEqual(response["X-Total-Count"], "120")
+        self.assertIn("offset=50", response["Link"])
+        self.assertIn('rel="next"', response["Link"])
+
+    def test_offset_returns_the_next_page_without_overlap(self):
+        first = self.client.get(self.url + "?limit=60").data
+        second = self.client.get(self.url + "?limit=60&offset=60")
+
+        ids = {row["id"] for row in first} | {
+            row["id"] for row in second.data
+        }
+        self.assertEqual(len(ids), 120)
+        self.assertNotIn("Link", second)
+
+
+class ListEndpointsAreCappedTests(APITestCase):
+    """Every list endpoint honours the max page size (MAX_LIMIT)."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="o@example.com", password="TestPassword123"
+        )
+        self.org = Organization.objects.create(
+            name="Org", slug="org", billing_email="b@example.com"
+        )
+        Membership.objects.create(
+            user=self.user, organization=self.org, role=Membership.Role.OWNER
+        )
+        self.client.force_authenticate(self.user)
+
+    def test_every_list_endpoint_caps_limit(self):
+        from apps.core.pagination import MAX_LIMIT
+
+        org = {"organization_id": self.org.id}
+        urls = [
+            reverse("billing-plans"),
+            reverse("audit-log-list", kwargs=org),
+            reverse("notification-list", kwargs=org),
+            reverse("invoice-list-create", kwargs=org),
+            reverse("payment-list", kwargs=org),
+            reverse("overage-charge-list", kwargs=org),
+            reverse("api-key-list", kwargs=org),
+            reverse("organization-members", kwargs=org),
+            reverse("organization-invitation-create", kwargs=org),
+        ]
+
+        for url in urls:
+            with self.subTest(url=url):
+                response = self.client.get(url + "?limit=999999")
+
+                self.assertEqual(response.status_code, 200)
+                self.assertIsInstance(response.data, list)
+                self.assertIn("X-Total-Count", response)
+                self.assertLessEqual(len(response.data), MAX_LIMIT)
+
+    def test_invoice_list_pages_with_limit_and_offset(self):
+        from apps.invoices.models import Invoice
+
+        url = reverse(
+            "invoice-list-create", kwargs={"organization_id": self.org.id}
+        )
+        from datetime import date
+
+        for number in ("INV-000001", "INV-000002"):
+            Invoice.objects.create(
+                organization=self.org,
+                invoice_number=number,
+                issue_date=date.today(),
+                due_date=date.today(),
+                subtotal=Decimal("10.00"),
+                tax=Decimal("0.00"),
+                total=Decimal("10.00"),
+                billing_email="c@example.com",
+            )
+        self.assertEqual(Invoice.objects.filter(organization=self.org).count(), 2)
+
+        first = self.client.get(url + "?limit=1")
+        second = self.client.get(url + "?limit=1&offset=1")
+
+        self.assertEqual(first["X-Total-Count"], "2")
+        self.assertEqual(len(first.data), 1)
+        self.assertEqual(len(second.data), 1)
+        self.assertNotEqual(first.data[0]["id"], second.data[0]["id"])
+
+
+class AdminUrlTests(APITestCase):
+
+    def test_admin_path_comes_from_settings(self):
+        from django.conf import settings
+
+        response = self.client.get("/" + settings.ADMIN_URL)
+
+        # Admin index redirects to its login page.
+        self.assertEqual(response.status_code, 302)
+
+    def test_admin_url_is_normalised_under_admin_prefix(self):
+        from config.settings.base import _normalise_admin_url
+
+        self.assertEqual(_normalise_admin_url(""), "admin/")
+        self.assertEqual(_normalise_admin_url("/ops-x/"), "admin/ops-x/")
+        self.assertEqual(
+            _normalise_admin_url("admin/ops-x"), "admin/ops-x/"
+        )
+
+    def test_command_prints_the_path(self):
+        from django.conf import settings
+
+        out = StringIO()
+        call_command("admin_url", stdout=out)
+
+        self.assertEqual(out.getvalue().strip(), "/" + settings.ADMIN_URL)
+
 
 class SeedDemoTests(APITestCase):
 
@@ -188,6 +303,14 @@ class SeedDemoTests(APITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 200)
+
+        # Demo logins are public: none of them may enter Django admin.
+        demo_users = User.objects.filter(email__endswith="@demo.com")
+        self.assertEqual(demo_users.count(), 3)
+        self.assertFalse(
+            demo_users.filter(is_staff=True).exists()
+            or demo_users.filter(is_superuser=True).exists()
+        )
 
     def test_demo_fills_the_customer_revenue_figures(self):
         self.run_seed()

@@ -1,17 +1,63 @@
 """
-Bounded list sizes. Activity-style lists (audit log, notifications) grow
-without limit; returning all rows would get slower forever. They return
-the newest `limit` rows (default 100, max 500), set with ?limit=.
+Bounded list sizes for every list endpoint.
+
+A list must never return an unbounded number of rows: it gets slower
+forever and lets one request pull a whole table. Every list endpoint
+returns at most `limit` rows (?limit=, capped at MAX_LIMIT, the
+"max page size"), starting at ?offset=.
+
+The body stays a plain JSON array (the frontend expects one). Paging
+information goes in headers, like the GitHub API:
+  X-Total-Count: 1234
+  Link: </api/...?limit=100&offset=100>; rel="next"
 """
 
 DEFAULT_LIMIT = 100
 MAX_LIMIT = 500
 
 
-def bounded_limit(request, default=DEFAULT_LIMIT, maximum=MAX_LIMIT):
+def _int_param(request, name, default):
     try:
-        value = int(request.query_params.get("limit", default))
+        return int(request.query_params.get(name, default))
     except (TypeError, ValueError):
-        value = default
+        return default
 
-    return max(1, min(value, maximum))
+
+def bounded_limit(request, default=DEFAULT_LIMIT, maximum=MAX_LIMIT):
+    return max(1, min(_int_param(request, "limit", default), maximum))
+
+
+def bounded_offset(request):
+    return max(0, _int_param(request, "offset", 0))
+
+
+def paginate(request, queryset, default=DEFAULT_LIMIT, maximum=MAX_LIMIT):
+    """
+    Slice `queryset` to one page.
+
+    Returns (rows, headers): pass the headers to Response(...) so clients
+    can see the total and fetch the next page.
+    """
+
+    limit = bounded_limit(request, default=default, maximum=maximum)
+    offset = bounded_offset(request)
+
+    # Offsets need a stable order, otherwise pages can overlap.
+    if not queryset.ordered:
+        queryset = queryset.order_by("-pk")
+
+    total = queryset.count()
+    rows = list(queryset[offset:offset + limit])
+
+    headers = {"X-Total-Count": str(total)}
+
+    if offset + limit < total:
+        params = request.query_params.copy()
+        params["limit"] = str(limit)
+        params["offset"] = str(offset + limit)
+        next_url = request.build_absolute_uri(
+            f"{request.path}?{params.urlencode()}"
+        )
+        headers["Link"] = f'<{next_url}>; rel="next"'
+
+    return rows, headers

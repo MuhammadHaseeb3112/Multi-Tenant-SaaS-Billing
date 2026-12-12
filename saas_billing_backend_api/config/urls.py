@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path
 
@@ -5,7 +6,7 @@ from apps.core.health import HealthView, ReadinessView
 
 
 urlpatterns = [
-    path("admin/", admin.site.urls),
+    path(settings.ADMIN_URL, admin.site.urls),
     path("api/health/", HealthView.as_view(), name="health"),
     path("api/health/ready/", ReadinessView.as_view(), name="health-ready"),
     path("api/auth/", include("apps.accounts.urls")),

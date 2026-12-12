@@ -110,16 +110,96 @@ class IPRateThrottle(SimpleRateThrottle):
         }
 
 
+class EmailRateThrottle(SimpleRateThrottle):
+    """
+    Throttle by the email address in the request body (normalised and
+    hashed), whatever IP the requests come from. Stops one account being
+    hammered from many IPs. Requests without an email are not counted
+    here (the per-IP throttle still applies).
+    """
+
+    def get_cache_key(self, request, view):
+        try:
+            email = request.data.get("email")
+        except AttributeError:
+            email = None
+
+        if not isinstance(email, str) or not email.strip():
+            return None
+
+        return self.cache_format % {
+            "scope": self.scope,
+            "ident": _email_hash(email),
+        }
+
+
 class AuthRateThrottle(IPRateThrottle):
-    """Per-IP limit for login / token refresh / invitation accept."""
+    """Per-IP limit for the other public endpoints (invitations, etc.)."""
 
     scope = "auth"
 
 
+class LoginIPThrottle(IPRateThrottle):
+    """Login attempts per client IP (e.g. 5/min)."""
+
+    scope = "login"
+
+
+class LoginEmailThrottle(EmailRateThrottle):
+    """Login attempts per email address, from any IP."""
+
+    scope = "login_email"
+
+
 class RegisterRateThrottle(IPRateThrottle):
-    """Per-IP limit for account creation."""
+    """Per-IP limit for account creation (long window, e.g. 10/hour)."""
 
     scope = "register"
+
+
+class RegisterBurstThrottle(IPRateThrottle):
+    """Per-IP limit for account creation (short window, e.g. 5/min)."""
+
+    scope = "register_burst"
+
+
+class RegisterEmailThrottle(EmailRateThrottle):
+    """Sign-up attempts per email address."""
+
+    scope = "register_email"
+
+
+class PasswordResetIPThrottle(IPRateThrottle):
+    """Password reset request / validate / confirm per client IP."""
+
+    scope = "password_reset"
+
+
+class PasswordResetEmailThrottle(EmailRateThrottle):
+    """Password reset emails per address (no mail-bombing one inbox)."""
+
+    scope = "password_reset_email"
+
+
+class TokenRefreshThrottle(IPRateThrottle):
+    """
+    Access-token refresh per client IP. Looser than login: the app calls
+    it on every page load and whenever the access token expires.
+    """
+
+    scope = "token_refresh"
+
+
+LOGIN_THROTTLES = [LoginIPThrottle, LoginEmailThrottle]
+REGISTER_THROTTLES = [
+    RegisterBurstThrottle,
+    RegisterRateThrottle,
+    RegisterEmailThrottle,
+]
+PASSWORD_RESET_THROTTLES = [
+    PasswordResetIPThrottle,
+    PasswordResetEmailThrottle,
+]
 
 
 # =============================================================================

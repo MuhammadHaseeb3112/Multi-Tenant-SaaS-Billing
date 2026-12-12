@@ -35,7 +35,13 @@ from rest_framework_simplejwt.token_blacklist.models import (
 from apps.audit.services import create_audit_log
 
 from .models import User
-from .security import AuthRateThrottle, LoginLockout, origin_is_trusted
+from .security import (
+    PASSWORD_RESET_THROTTLES,
+    AuthRateThrottle,
+    LoginLockout,
+    PasswordResetIPThrottle,
+    origin_is_trusted,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -237,7 +243,7 @@ class PasswordChangeView(APIView):
 class PasswordResetRequestView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
-    throttle_classes = [AuthRateThrottle]
+    throttle_classes = PASSWORD_RESET_THROTTLES
 
     def post(self, request):
         serializer = PasswordResetRequestSerializer(data=request.data)
@@ -280,7 +286,7 @@ class PasswordResetValidateView(APIView):
 
     permission_classes = [AllowAny]
     authentication_classes = []
-    throttle_classes = [AuthRateThrottle]
+    throttle_classes = [PasswordResetIPThrottle]
 
     def get(self, request):
         user = user_from_reset_link(
@@ -300,7 +306,7 @@ class PasswordResetValidateView(APIView):
 class PasswordResetConfirmView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
-    throttle_classes = [AuthRateThrottle]
+    throttle_classes = [PasswordResetIPThrottle]
 
     @transaction.atomic
     def post(self, request):

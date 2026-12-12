@@ -82,7 +82,19 @@ REST_FRAMEWORK = {
     # Per-IP limits on the public auth endpoints (apps/accounts/security.py).
     "DEFAULT_THROTTLE_RATES": {
         "auth": env("THROTTLE_AUTH_RATE", default="30/min"),
+        # Login: every attempt counts (the failed-login lockout below
+        # comes on top). Per email is a bit looser than per IP because
+        # the public demo accounts are shared by many visitors.
+        "login": env("THROTTLE_LOGIN_RATE", default="5/min"),
+        "login_email": env("THROTTLE_LOGIN_EMAIL_RATE", default="10/min"),
         "register": env("THROTTLE_REGISTER_RATE", default="10/hour"),
+        "register_burst": env("THROTTLE_REGISTER_BURST_RATE", default="5/min"),
+        "register_email": env("THROTTLE_REGISTER_EMAIL_RATE", default="5/min"),
+        "password_reset": env("THROTTLE_PASSWORD_RESET_RATE", default="5/min"),
+        "password_reset_email": env(
+            "THROTTLE_PASSWORD_RESET_EMAIL_RATE", default="5/min"
+        ),
+        "token_refresh": env("THROTTLE_TOKEN_REFRESH_RATE", default="20/min"),
     },
     # Number of trusted reverse proxies in front of Django, so throttles
     # and the login lockout read the real client IP from X-Forwarded-For.
@@ -411,3 +423,24 @@ CORS_ALLOWED_ORIGINS = [
 # Needed only when the frontend is on another origin and must send the
 # refresh cookie cross-origin (the recommended setup proxies /api instead).
 CORS_ALLOW_CREDENTIALS = True
+
+# =============================================================================
+# DJANGO ADMIN URL
+# =============================================================================
+#
+# Keep the admin off the well-known /admin/ path in production so bots
+# never even see its login form. Set DJANGO_ADMIN_URL, e.g.
+#   DJANGO_ADMIN_URL=admin/k3j9-ops-7x2/
+# (keep the "admin/" prefix: nginx forwards /admin/... to Django).
+# Print the current one with:  python manage.py admin_url
+
+def _normalise_admin_url(value):
+    value = (value or "").strip().strip("/")
+    if not value:
+        return "admin/"
+    if value != "admin" and not value.startswith("admin/"):
+        value = f"admin/{value}"
+    return f"{value}/"
+
+
+ADMIN_URL = _normalise_admin_url(env("DJANGO_ADMIN_URL", default="admin/"))

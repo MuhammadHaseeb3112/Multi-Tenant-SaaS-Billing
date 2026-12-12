@@ -238,6 +238,9 @@ class Command(BaseCommand):
             password=password,
             first_name=first,
             last_name=last,
+            # Demo logins are public: never let them into Django admin.
+            is_staff=False,
+            is_superuser=False,
         )
 
     def create_billing_history(self, org, subscription, owner, now):

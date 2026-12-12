@@ -10,7 +10,7 @@ from apps.tenants.permissions import IsOrganizationMember
 
 from .models import Notification
 from .serializers import NotificationSerializer
-from apps.core.pagination import bounded_limit
+from apps.core.pagination import paginate
 
 
 class NotificationListView(APIView):
@@ -28,7 +28,8 @@ class NotificationListView(APIView):
         notifications = Notification.objects.filter(
             organization_id=organization_id,
             user=request.user,
-        ).order_by("-created_at")[: bounded_limit(request)]
+        ).order_by("-created_at", "-pk")
+        notifications, headers = paginate(request, notifications)
 
         serializer = NotificationSerializer(
             notifications,
@@ -38,6 +39,7 @@ class NotificationListView(APIView):
         return Response(
             serializer.data,
             status=status.HTTP_200_OK,
+            headers=headers,
         )
 
 

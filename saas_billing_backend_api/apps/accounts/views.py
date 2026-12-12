@@ -8,9 +8,10 @@ from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .security import (
-    AuthRateThrottle,
+    LOGIN_THROTTLES,
+    REGISTER_THROTTLES,
     LoginLockout,
-    RegisterRateThrottle,
+    TokenRefreshThrottle,
     clear_refresh_cookie,
     get_refresh_cookie,
     origin_is_trusted,
@@ -56,7 +57,7 @@ def auth_response(user, message, status_code):
 
 class RegisterView(APIView):
     permission_classes = [AllowAny]
-    throttle_classes = [RegisterRateThrottle]
+    throttle_classes = REGISTER_THROTTLES
 
     def post(self, request):
         serializer = RegisterSerializer(data=request.data)
@@ -73,7 +74,7 @@ class RegisterView(APIView):
 
 class LoginView(APIView):
     permission_classes = [AllowAny]
-    throttle_classes = [AuthRateThrottle]
+    throttle_classes = LOGIN_THROTTLES
 
     def post(self, request):
         lockout = LoginLockout(request, request.data.get("email"))
@@ -119,7 +120,7 @@ class CookieTokenRefreshView(APIView):
 
     permission_classes = [AllowAny]
     authentication_classes = []
-    throttle_classes = [AuthRateThrottle]
+    throttle_classes = [TokenRefreshThrottle]
 
     def post(self, request):
         if not origin_is_trusted(request):

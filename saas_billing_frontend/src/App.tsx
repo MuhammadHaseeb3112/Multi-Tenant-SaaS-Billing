@@ -1,92 +1,68 @@
+import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
-import Usage from "./pages/usage/Usage";
 
-import Login from "./pages/auth/Login";
-import Register from "./pages/auth/Register";
-import ForgotPassword from "./pages/auth/ForgotPassword";
-import ResetPassword from "./pages/auth/ResetPassword";
-import PayInvoice from "./pages/pay/PayInvoice";
-import Dashboard from "./pages/dashboard/Dashboard";
-import Subscriptions from "./pages/subscriptions/Subscriptions";
-import Analytics from "./pages/analytics/Analytics";
-import Invoices from "./pages/invoices/Invoices";
-import ProtectedRoute from "./routes/ProtectedRoute";
+import PageLoader from "./components/PageLoader";
 import AppLayout from "./components/layout/AppLayout";
-import Audit from "./pages/audit/Audit";
-import Team from "./pages/team/Team";
-import Notifications from "./pages/notifications/Notifications";
-import Settings from "./pages/settings/Settings";
+import ProtectedRoute from "./routes/ProtectedRoute";
+
+// Route-based code splitting: each page is its own chunk, downloaded the
+// first time it is opened. The login page no longer ships the dashboard,
+// and heavy libraries (charts) load only with the page that uses them.
+const Login = lazy(() => import("./pages/auth/Login"));
+const Register = lazy(() => import("./pages/auth/Register"));
+const ForgotPassword = lazy(() => import("./pages/auth/ForgotPassword"));
+const ResetPassword = lazy(() => import("./pages/auth/ResetPassword"));
+const PayInvoice = lazy(() => import("./pages/pay/PayInvoice"));
+const Dashboard = lazy(() => import("./pages/dashboard/Dashboard"));
+const Subscriptions = lazy(
+  () => import("./pages/subscriptions/Subscriptions"),
+);
+const Analytics = lazy(() => import("./pages/analytics/Analytics"));
+const Usage = lazy(() => import("./pages/usage/Usage"));
+const Invoices = lazy(() => import("./pages/invoices/Invoices"));
+const Audit = lazy(() => import("./pages/audit/Audit"));
+const Team = lazy(() => import("./pages/team/Team"));
+const Notifications = lazy(
+  () => import("./pages/notifications/Notifications"),
+);
+const Settings = lazy(() => import("./pages/settings/Settings"));
 
 function App() {
   return (
-    <Routes>
-      <Route path="/login" element={<Login />} />
+    <Suspense fallback={<PageLoader />}>
+      <Routes>
+        <Route path="/login" element={<Login />} />
 
-      <Route path="/register" element={<Register />} />
+        <Route path="/register" element={<Register />} />
 
-      {/* Forgot password: request a link, then set a new password. */}
-      <Route path="/forgot-password" element={<ForgotPassword />} />
-      <Route path="/reset-password" element={<ResetPassword />} />
+        {/* Forgot password: request a link, then set a new password. */}
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
 
-      {/* Customer payment link from the invoice email (no login). */}
-      <Route path="/pay/:token" element={<PayInvoice />} />
+        {/* Customer payment link from the invoice email (no login). */}
+        <Route path="/pay/:token" element={<PayInvoice />} />
 
-      <Route
-        path="/accept-invitation"
-        element={<Register />}
-      />
+        <Route path="/accept-invitation" element={<Register />} />
 
-      <Route element={<ProtectedRoute />}>
-        <Route element={<AppLayout />}>
-        <Route path="/dashboard" element={<Dashboard />} />
-
-        <Route
-          path="/subscriptions"
-          element={<Subscriptions />}
-        />
-
-        <Route
-          path="/analytics"
-          element={<Analytics />}
-        />
-
-        <Route
-          path="/usage"
-          element={<Usage />}
-        />
-
-        <Route
-          path="/invoices"
-          element={<Invoices />}
-        />
-
-        <Route
-          path="/audit"
-          element={<Audit />}
-        />
-
-        <Route
-        path="/team"
-        element={<Team />}
-        />
-
-        <Route
-          path="/notifications"
-          element={<Notifications />}
-        />
-
-        <Route
-          path="/settings"
-          element={<Settings />}
-        />
-
+        <Route element={<ProtectedRoute />}>
+          {/* AppLayout has its own Suspense around the page, so the
+              sidebar stays visible while a page chunk loads. */}
+          <Route element={<AppLayout />}>
+            <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/subscriptions" element={<Subscriptions />} />
+            <Route path="/analytics" element={<Analytics />} />
+            <Route path="/usage" element={<Usage />} />
+            <Route path="/invoices" element={<Invoices />} />
+            <Route path="/audit" element={<Audit />} />
+            <Route path="/team" element={<Team />} />
+            <Route path="/notifications" element={<Notifications />} />
+            <Route path="/settings" element={<Settings />} />
+          </Route>
         </Route>
-      </Route>
-      <Route
-        path="*"
-        element={<Navigate to="/dashboard" replace />}
-      />
-    </Routes>
+
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      </Routes>
+    </Suspense>
   );
 }
 

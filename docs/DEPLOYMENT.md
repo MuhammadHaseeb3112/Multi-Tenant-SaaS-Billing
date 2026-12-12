@@ -115,6 +115,13 @@ gunicorn (compressed, cache-busted names). `collectstatic` must run on
 every deploy (the start script does it).
 
 Then in Django admin:
+
+> **The admin is not at `/admin/` in production.** It lives on a secret
+> path: set `DJANGO_ADMIN_URL` (e.g. `admin/k3j9-ops-7x2/`), or leave it
+> unset and a path is derived from `DJANGO_SECRET_KEY`. Print it with
+> `docker compose exec web python manage.py admin_url`. Optionally allow
+> it only from your IP in Caddy (commented example in `deploy/Caddyfile`).
+
 1. Create plans `FREE`, `PRO`, `ENTERPRISE` with their **live** Stripe
    product / price IDs, `api_request_limit`, and optionally
    `overage_price_per_1000` + `max_overage_requests` (FREE: overage 0).

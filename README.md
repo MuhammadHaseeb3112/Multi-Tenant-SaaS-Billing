@@ -43,7 +43,7 @@ Stripe · React 19 · TypeScript · Vite · Recharts · Docker
 | **Customer vs platform money** | Money a workspace collects from its customers is kept apart from the subscription fees it pays the platform: separate invoice tabs, separate analytics cards, and revenue charts that count customer payments only. |
 | **Analytics** | Per-org MRR, collected from customers, paid to platform, awaiting payment, monthly revenue trend. Platform admin view: MRR, ARR, ARPA, plan mix, churn, revenue by method. |
 | **Refunds & credit notes** | Stripe refunds (`refund.*`, `charge.refunded`) matched to the right payment via PaymentIntent → InvoicePayment; partial / full refunds; revenue is always net of refunds; credit notes mirrored. |
-| **Security** | Refresh token only in an **httpOnly, SameSite cookie** (access token in memory, rotation + blacklist); **login brute-force lockout** (per IP+email and per email) and per-IP rate limits on auth endpoints; Origin check on cookie endpoints; hashed API keys. |
+| **Security** | Refresh token only in an **httpOnly, SameSite cookie** (access token in memory, rotation + blacklist); **login brute-force lockout** (per IP+email and per email) and rate limits (429) per IP **and** per email on login, sign-up, password reset and token refresh; Django admin on a secret path; strict CSP and security headers set once at the edge (Caddy); every list endpoint capped (`?limit`/`?offset`, max 500, `X-Total-Count`); Origin check on cookie endpoints; hashed API keys. |
 | **Accounts & team** | Profile and password change (revokes every other session), password reset by email (1-hour link, same answer whether or not the address exists). Email invitations with a locked, pre-filled sign-up, resend and cancel. |
 | **Audit & notifications** | Audit log for sensitive actions (invoices sent / paid / deleted, API keys, manual usage, password changes, failed upgrades), **read-only** even in Django admin. In-app notifications for billing events with a live unread count. |
 | **Responsive UI** | Every screen works at phone width: slide-in menu, fixed top bar, tables that scroll inside their own card. |
@@ -180,7 +180,8 @@ npm run dev                      # http://localhost:5173
 docker compose exec web python manage.py seed_demo
 ```
 
-Then in Django admin (`http://localhost:8000/admin/`) create the plans
+Then in Django admin (`http://localhost:8000/admin/` locally; in production it
+is on a secret path, see `python manage.py admin_url`) create the plans
 `FREE`, `PRO`, `ENTERPRISE` with their Stripe price IDs, API limits and
 (optionally) overage price per 1,000 requests.
 

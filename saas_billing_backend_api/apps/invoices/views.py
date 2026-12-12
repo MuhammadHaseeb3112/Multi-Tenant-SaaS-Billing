@@ -27,6 +27,7 @@ from apps.tenants.permissions import (
 )
 
 from apps.accounts.security import AuthRateThrottle
+from apps.core.pagination import MAX_LIMIT, paginate
 
 from .models import Invoice, Payment
 from .public import read_payment_token
@@ -123,6 +124,9 @@ class InvoiceListCreateView(APIView):
             )
             .prefetch_related("items")
         )
+        # The invoices page searches and filters in the browser, so the
+        # default page is the maximum (newest first, see Meta.ordering).
+        invoices, headers = paginate(request, invoices, default=MAX_LIMIT)
 
         serializer = InvoiceSerializer(
             invoices,
@@ -132,6 +136,7 @@ class InvoiceListCreateView(APIView):
         return Response(
             serializer.data,
             status=status.HTTP_200_OK,
+            headers=headers,
         )
 
     @transaction.atomic
@@ -649,8 +654,10 @@ class PaymentListView(APIView):
             .filter(organization_id=organization_id)
             .select_related("invoice", "recorded_by")
         )
+        payments, headers = paginate(request, payments, default=MAX_LIMIT)
 
         return Response(
             PaymentSerializer(payments, many=True).data,
             status=status.HTTP_200_OK,
+            headers=headers,
         )

@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 
 import { useAuth } from "../../context/AuthContext";
 import { IconMenu } from "../../pages/dashboard/icons";
+import PageLoader from "../PageLoader";
 import BillingAlert from "./BillingAlert";
 import Sidebar from "./Sidebar";
 import { LayoutContext } from "./layoutContext";
@@ -71,7 +72,11 @@ export default function AppLayout() {
           <div key={pathname} className="app-route-progress" aria-hidden />
 
           <div key={`page-${pathname}`} className="app-page">
-            <Outlet />
+            {/* Pages are lazy-loaded (App.tsx): the sidebar and top bar
+                stay put while the next page's code downloads. */}
+            <Suspense fallback={<PageLoader />}>
+              <Outlet />
+            </Suspense>
           </div>
         </div>
       </div>

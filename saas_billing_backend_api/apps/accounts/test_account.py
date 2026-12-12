@@ -17,6 +17,7 @@ from apps.billing.models import Plan
 from apps.tenants.models import Membership, Organization
 
 from .models import User
+from .test_security import RELAXED_RATES, patch_throttle_rates
 
 COOKIE = "sb_refresh"
 NEW_PASSWORD = "BrandNewPass!789"
@@ -27,6 +28,9 @@ class AccountTestBase(APITestCase):
 
     def setUp(self):
         cache.clear()
+        # These tests log in many times from one IP; the auth rate
+        # limits have their own tests in test_security.py.
+        patch_throttle_rates(self, **RELAXED_RATES)
         Plan.objects.create(code="FREE", name="Free", api_request_limit=1000)
 
         self.password = "StrongPassword123"

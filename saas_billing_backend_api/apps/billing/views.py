@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.audit.services import create_audit_log
+from apps.core.pagination import paginate
 from apps.tenants.models import Organization
 from apps.tenants.permissions import (
     IsOrganizationMember,
@@ -35,6 +36,7 @@ class PlanListView(APIView):
 
     def get(self, request):
         plans = Plan.objects.filter(is_active=True)
+        plans, headers = paginate(request, plans)
 
         serializer = PlanSerializer(
             plans,
@@ -44,6 +46,7 @@ class PlanListView(APIView):
         return Response(
             serializer.data,
             status=status.HTTP_200_OK,
+            headers=headers,
         )
 
 

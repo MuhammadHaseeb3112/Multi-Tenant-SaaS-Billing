@@ -5,10 +5,30 @@
 {$DOMAIN} {
     encode zstd gzip
 
+    # Security headers for the whole site (React app, assets, API, admin),
+    # set in ONE place. "defer" applies them as the response is written, so
+    # they replace any copy sent by Django: each header appears once.
+    # Everything is same-origin, so the CSP is strict ('unsafe-inline' only
+    # for styles: charts set inline style attributes).
     header {
+        defer
         Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+        X-Frame-Options "DENY"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
         -Server
     }
+
+    # Optional: Django admin only from your own IP (it already lives on a
+    # secret path, DJANGO_ADMIN_URL). Put your public IP instead of
+    # 203.0.113.7 and uncomment:
+    # @admin_outside {
+    #     path /admin/*
+    #     not remote_ip 203.0.113.7
+    # }
+    # respond @admin_outside "Not found" 404
 
     reverse_proxy frontend:80 {
         header_up X-Forwarded-Proto {scheme}

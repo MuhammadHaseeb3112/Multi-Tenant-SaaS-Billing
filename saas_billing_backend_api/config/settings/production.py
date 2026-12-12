@@ -85,6 +85,22 @@ X_FRAME_OPTIONS = "DENY"
 
 
 # =============================================================================
+# DJANGO ADMIN URL
+# =============================================================================
+#
+# Never the public /admin/ in production. Without DJANGO_ADMIN_URL the
+# path is derived from the secret key, so it is unguessable yet stable
+# across restarts:  python manage.py admin_url  prints it.
+
+if not env("DJANGO_ADMIN_URL", default=""):
+    import hashlib
+
+    ADMIN_URL = "admin/" + hashlib.sha256(
+        ("admin-url:" + SECRET_KEY).encode("utf-8")
+    ).hexdigest()[:20] + "/"
+
+
+# =============================================================================
 # CSRF / TRUSTED ORIGINS
 # =============================================================================
 
