@@ -131,6 +131,20 @@ class BoundedListTests(APITestCase):
         self.assertIn("offset=50", response["Link"])
         self.assertIn('rel="next"', response["Link"])
 
+    def test_page_size_is_capped_too(self):
+        response = self.client.get(self.url + "?page_size=999999")
+
+        self.assertLessEqual(len(response.data), 500)
+        self.assertEqual(response["X-Max-Page-Size"], "500")
+
+    def test_page_and_page_size_work_like_limit_and_offset(self):
+        by_offset = self.client.get(self.url + "?limit=50&offset=50").data
+        by_page = self.client.get(self.url + "?page_size=50&page=2").data
+
+        self.assertEqual(
+            [row["id"] for row in by_page], [row["id"] for row in by_offset]
+        )
+
     def test_offset_returns_the_next_page_without_overlap(self):
         first = self.client.get(self.url + "?limit=60").data
         second = self.client.get(self.url + "?limit=60&offset=60")
@@ -175,12 +189,16 @@ class ListEndpointsAreCappedTests(APITestCase):
 
         for url in urls:
             with self.subTest(url=url):
-                response = self.client.get(url + "?limit=999999")
+                for query in ("?limit=999999", "?page_size=999999"):
+                    response = self.client.get(url + query)
 
-                self.assertEqual(response.status_code, 200)
-                self.assertIsInstance(response.data, list)
-                self.assertIn("X-Total-Count", response)
-                self.assertLessEqual(len(response.data), MAX_LIMIT)
+                    self.assertEqual(response.status_code, 200)
+                    self.assertIsInstance(response.data, list)
+                    self.assertIn("X-Total-Count", response)
+                    self.assertEqual(
+                        response["X-Max-Page-Size"], str(MAX_LIMIT)
+                    )
+                    self.assertLessEqual(len(response.data), MAX_LIMIT)
 
     def test_invoice_list_pages_with_limit_and_offset(self):
         from apps.invoices.models import Invoice
